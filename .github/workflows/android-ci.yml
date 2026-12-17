@@ -1,10 +1,15 @@
 name: Android CI
 
+env:
+  NDK_VERSION: 29.0.14206865
+  CMAKE_VERSION: 3.22.1
+
 on:
   push:
-    branches: [ main, restructure_ui, ui_home_files_work ]
+    branches: [ main, ci/apk-builds, arena/ac89f52c-wayer, 01_refactor/frontend-m3-adopt ]
   pull_request:
-    branches: [ main, restructure_ui ]
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   unit-tests:
@@ -20,6 +25,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -28,11 +34,10 @@ jobs:
         run: chmod +x gradlew
 
       # Unit tests compile app sources; native build needs NDK.
-      # Install NDK side-by-side with the version in app/build.gradle.
-      - name: Install NDK
+      - name: Install NDK and CMake
         run: |
-          sdkmanager --install "ndk;29.0.14206865" "cmake;3.22.1" || \
-          sdkmanager --install "ndk;26.1.10909125" "cmake;3.22.1"
+          sdkmanager --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" || \
+          sdkmanager --install "ndk;26.1.10909125" "cmake;${CMAKE_VERSION}"
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
@@ -44,3 +49,59 @@ jobs:
           name: unit-test-results
           path: app/build/test-results/testDebugUnitTest/
           if-no-files-found: ignore
+
+  build-apks:
+    name: Build APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set current date
+        run: echo "date_today=$(date +'%Y-%m-%d')" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Install NDK and CMake
+        run: |
+          sdkmanager --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" || \
+          sdkmanager --install "ndk;26.1.10909125" "cmake;${CMAKE_VERSION}"
+
+      - name: Read version from gradle.properties
+        run: |
+          VERSION_NAME=$(grep -E '^app\.versionName=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          VERSION_CODE=$(grep -E '^app\.versionCode=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          echo "VERSION_NAME=${VERSION_NAME:-unknown}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${VERSION_CODE:-0}" >> "$GITHUB_ENV"
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Build release APK
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.date_today }} - Wayer - APK debug - ${{ env.VERSION_NAME }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.date_today }} - Wayer - APK release - ${{ env.VERSION_NAME }}
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
