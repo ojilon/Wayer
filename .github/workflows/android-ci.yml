@@ -27,17 +27,25 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android licenses and install NDK/CMake
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            # Fallback: find any cmdline-tools sdkmanager
+            SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n1)
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" \
+            || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;26.1.10909125" "cmake;${CMAKE_VERSION}"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
-
-      # Unit tests compile app sources; native build needs NDK.
-      - name: Install NDK and CMake
-        run: |
-          sdkmanager --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" || \
-          sdkmanager --install "ndk;26.1.10909125" "cmake;${CMAKE_VERSION}"
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
@@ -68,16 +76,24 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android licenses and install NDK/CMake
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n1)
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" \
+            || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;26.1.10909125" "cmake;${CMAKE_VERSION}"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
-
-      - name: Install NDK and CMake
-        run: |
-          sdkmanager --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" || \
-          sdkmanager --install "ndk;26.1.10909125" "cmake;${CMAKE_VERSION}"
 
       - name: Read version from gradle.properties
         run: |
