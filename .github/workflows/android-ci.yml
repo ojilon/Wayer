@@ -3,6 +3,9 @@ name: Android CI
 env:
   NDK_VERSION: 29.0.14206865
   CMAKE_VERSION: 3.22.1
+  NLOHMANN_JSON_VERSION: v3.11.3
+  SQLITE_AMALGAMATION_YEAR: "2024"
+  SQLITE_AMALGAMATION_VERSION: "3460100"
 
 on:
   push:
@@ -35,7 +38,6 @@ jobs:
             SDKMANAGER="$(command -v sdkmanager || true)"
           fi
           if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
-            # Fallback: find any cmdline-tools sdkmanager
             SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n1)
           fi
           echo "Using sdkmanager: $SDKMANAGER"
@@ -43,6 +45,30 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" \
             || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;26.1.10909125" "cmake;${CMAKE_VERSION}"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Vendor third_party (nlohmann/json + SQLite)
+        run: |
+          set -euo pipefail
+          # nlohmann/json single header (BRIDGE_PLAN Step 0a)
+          mkdir -p native/third_party/json/include/nlohmann
+          curl -fsSL \
+            "https://github.com/nlohmann/json/releases/download/${NLOHMANN_JSON_VERSION}/json.hpp" \
+            -o native/third_party/json/include/nlohmann/json.hpp
+          grep -q NLOHMANN_JSON_VERSION_MAJOR native/third_party/json/include/nlohmann/json.hpp
+
+          # SQLite amalgamation (BRIDGE_PLAN Step 0b)
+          mkdir -p native/third_party/sqlite
+          TMP=$(mktemp -d)
+          curl -fsSL \
+            "https://www.sqlite.org/${SQLITE_AMALGAMATION_YEAR}/sqlite-amalgamation-${SQLITE_AMALGAMATION_VERSION}.zip" \
+            -o "$TMP/sqlite.zip"
+          unzip -q "$TMP/sqlite.zip" -d "$TMP"
+          cp "$TMP"/sqlite-amalgamation-*/sqlite3.h native/third_party/sqlite/
+          cp "$TMP"/sqlite-amalgamation-*/sqlite3.c native/third_party/sqlite/
+          test -f native/third_party/sqlite/sqlite3.h
+          test -f native/third_party/sqlite/sqlite3.c
+          rm -rf "$TMP"
+          echo "Vendored third_party OK"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -91,6 +117,28 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" \
             || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;26.1.10909125" "cmake;${CMAKE_VERSION}"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Vendor third_party (nlohmann/json + SQLite)
+        run: |
+          set -euo pipefail
+          mkdir -p native/third_party/json/include/nlohmann
+          curl -fsSL \
+            "https://github.com/nlohmann/json/releases/download/${NLOHMANN_JSON_VERSION}/json.hpp" \
+            -o native/third_party/json/include/nlohmann/json.hpp
+          grep -q NLOHMANN_JSON_VERSION_MAJOR native/third_party/json/include/nlohmann/json.hpp
+
+          mkdir -p native/third_party/sqlite
+          TMP=$(mktemp -d)
+          curl -fsSL \
+            "https://www.sqlite.org/${SQLITE_AMALGAMATION_YEAR}/sqlite-amalgamation-${SQLITE_AMALGAMATION_VERSION}.zip" \
+            -o "$TMP/sqlite.zip"
+          unzip -q "$TMP/sqlite.zip" -d "$TMP"
+          cp "$TMP"/sqlite-amalgamation-*/sqlite3.h native/third_party/sqlite/
+          cp "$TMP"/sqlite-amalgamation-*/sqlite3.c native/third_party/sqlite/
+          test -f native/third_party/sqlite/sqlite3.h
+          test -f native/third_party/sqlite/sqlite3.c
+          rm -rf "$TMP"
+          echo "Vendored third_party OK"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
