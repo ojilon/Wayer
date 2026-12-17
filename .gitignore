@@ -30,9 +30,7 @@ keystore.properties
 *.keystore
 
 build/
-
-
-*.log
+native/ERROR_ANALYSIS.md
 *.o
-ERROR_ANALYSIS.md
 *.a
+*.log
