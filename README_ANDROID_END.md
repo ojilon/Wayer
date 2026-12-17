@@ -9,8 +9,8 @@ This document matches the **current** codebase on branch `refactor/native-module
 ## Prerequisites
 
 - Android Studio or command-line Android SDK  
-- **JDK 17**  
-- **NDK** (version pinned in `app/build.gradle`, e.g. `29.0.14206865`)  
+- **JDK 21**  
+- **NDK** (version pinned in `app/build.gradle`, e.g. `30.0.16248370`)  
 - **CMake** 3.22+  
 - Device or emulator (ABI must be in `aurora.abiFilters`)  
 - Optional: PC running WayerPC for Transfer tests  

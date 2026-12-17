@@ -1,7 +1,7 @@
 name: Android CI
 
 env:
-  NDK_VERSION: 29.0.14206865
+  NDK_VERSION: 30.0.16248370
   CMAKE_VERSION: 3.22.1
   NLOHMANN_JSON_VERSION: v3.11.3
   SQLITE_AMALGAMATION_YEAR: "2024"
@@ -23,11 +23,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
           cache: gradle
 
       - name: Accept Android licenses and install NDK/CMake
@@ -43,7 +43,7 @@ jobs:
           echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" \
-            || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;26.1.10909125" "cmake;${CMAKE_VERSION}"
+            || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;30.0.16248370" "cmake;${CMAKE_VERSION}"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
       - name: Vendor third_party (nlohmann/json + SQLite)
@@ -95,11 +95,11 @@ jobs:
       - name: Set current date
         run: echo "date_today=$(date +'%Y-%m-%d')" >> "$GITHUB_ENV"
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
           cache: gradle
 
       - name: Accept Android licenses and install NDK/CMake
@@ -115,7 +115,7 @@ jobs:
           echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" \
-            || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;26.1.10909125" "cmake;${CMAKE_VERSION}"
+            || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;30.0.16248370" "cmake;${CMAKE_VERSION}"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
       - name: Vendor third_party (nlohmann/json + SQLite)

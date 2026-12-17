@@ -352,7 +352,7 @@ public class TransferFragment extends Fragment {
         String out = dir + "/transfer-search-tab.json";
         PathCache.remember("transfer-search-tab", out);
         binding.searchResultsHint.setText("Searching…");
-        NativeEngine.searchIndexAsync(requireContext(), query, 50, out, rawJson -> {
+        NativeEngine.searchIndexAsync(query, 50, out, rawJson -> {
             if (binding == null) return;
             if ("busy".equals(PathCache.reason(rawJson))) {
                 binding.searchResultsHint.setText("Busy — try again");
