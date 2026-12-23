@@ -1,6 +1,9 @@
 # Native modular layout (agent guide)
 
-Branch: `refactor/native-modules` (off `main`).
+Branch: `refactor/native-modules` was merged to `main`; current improvement
+branch is `refactor/duplicates-indexing-core` (routes for duplicates, index,
+search, preview/JSON, logging, JNI and front-end hygiene live in
+`docs/native-routes/`). This file describes the modular layout itself.
 
 This tree keeps everything under **`native/`** (not repo-root `backend/`).
 Modules are independent sibling roots with their own `CMakeLists.txt` and public headers.

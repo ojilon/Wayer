@@ -12,5 +12,11 @@
 
 ## Improvements
 
-- Search over **index files** under cache (not full tree walk every time)
-- Return path to result file when hit lists are large
+- [x] Search over **index files** under cache (action 18; not full tree walk)
+- [x] Return path to result file when hit lists are large
+- [ ] Multi-word tokenized queries + ranking shared with index search
+- [ ] Result caps for live `search_files` (avoid huge in-memory JSON)
+
+> **Active branch `refactor/duplicates-indexing-core`:** query grammar,
+> scoring, inverted-index/FTS options and unified result shape in
+> [`docs/native-routes/03-search-route.md`](../../../../docs/native-routes/03-search-route.md).

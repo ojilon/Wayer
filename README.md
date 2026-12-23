@@ -6,6 +6,7 @@ Android client for browsing local storage and transferring files with **WayerPC*
 |-----|---------|
 | [README_ANDROID_END.md](README_ANDROID_END.md) | Full Android setup, structure, usage |
 | [docs/BRIDGE_PLAN.md](docs/BRIDGE_PLAN.md) | Java ↔ C++ file-backed bridge plan (7 steps) |
+| [docs/native-routes/](docs/native-routes/README.md) | **Current work (branch `refactor/duplicates-indexing-core`)**: duplicates, indexing, search, preview/JSON, logging, JNI, front-end routes + learning notes |
 | [docs/TRANSFER_CLEANER_PLAN.md](docs/TRANSFER_CLEANER_PLAN.md) | Transfer + Cleaner rework plan |
 | [docs/CLEANER_IDEAS.md](docs/CLEANER_IDEAS.md) | Cleaner utility backlog |
 | [docs/ADB_GUIDE.md](docs/ADB_GUIDE.md) | Install, logcat, inspect via adb |
@@ -21,6 +22,10 @@ git checkout main
 ./gradlew :app:assembleDebug
 # APK → app/build/outputs/apk/debug/app-debug.apk
 ```
+
+Prefer CI on the phone: every pushed branch builds, and the latest debug APK is
+published at:
+`https://github.com/ojilon/Wayer/releases/download/ci-latest/wayer-debug.apk`
 
 Set the PC address in `app/.../core/Config.java` (`HOST` / `PORT`) before Transfer tests.
 

@@ -90,12 +90,23 @@ remains for external changes (other apps, MTP). If staleness from outside
 the app becomes annoying, shorten `STATS_MAX_AGE_SECONDS` rather than
 adding watchers.
 
-### Duplicate finder: no external JSON library, nested arrays by hand
+### Duplicate finder: output format and safety (in progress)
 `find_duplicates` builds nested JSON arrays (`groups of groups of paths`)
-manually with `std::format` + string concatenation. Works, but is the
+manually with `std::format` + string concatenation. Works, but it is the
 kind of shape that gets fragile if the structure grows another level
-(e.g. adding per-file metadata inside each group). Same "revisit with
-nlohmann/json" flag as above.
+(e.g. adding per-file metadata inside each group). The active
+`refactor/duplicates-indexing-core` branch plans a streamed v3 output with
+metadata, keeper decisions and reclaimable bytes, plus lazy size buckets,
+hard-link detection and safe delete/holding-folder policy. See
+[`docs/native-routes/01-duplicates-route.md`](../../../../docs/native-routes/01-duplicates-route.md).
+
+### Whole-storage index: JSON now, SQLite for scale
+`cache/index/files.json` is hand-parsed and fully re-read on every search;
+`build_index` writes it non-atomically. JSON remains for small result
+contracts, but the index should evolve to SQLite (already vendored) or a
+compact streaming format. TOML/CFG are candidates for app settings only;
+YAML is not recommended. See
+[`docs/native-routes/02-indexing-and-config-formats.md`](../../../../docs/native-routes/02-indexing-and-config-formats.md).
 
 ---
 
@@ -103,9 +114,12 @@ nlohmann/json" flag as above.
 
 - **Java → native, simple values**: raw string payload (see
   `ACTION_GET_STORAGE_STATS`, root path only).
-- **Java → native, multiple values**: pipe-delimited
-  (`root|min_bytes|max_results` for `ACTION_FIND_LARGE_FILES`;
-  `cache_path|root|max_age` for `ACTION_GET_CACHED_STATS`).
+- **Java → native, multiple values**: currently pipe-delimited
+  (`root|min_bytes|max_results|out` for `ACTION_FIND_LARGE_FILES`;
+  `root|out` for `ACTION_FIND_DUPLICATES`; `out|max|query` for
+  `ACTION_SEARCH_INDEX`). Paths containing `|` can break this; the active
+  route work plans small JSON payload objects instead (nlohmann/json is
+  already vendored).
   Former `from|to|...` plan payload retired in Step 6 (plan files now).
 - **Native → Java**: always JSON, built by hand with `std::format` +
   `json::escape()` (see `json_util.hpp`). Parsed on the Java side with

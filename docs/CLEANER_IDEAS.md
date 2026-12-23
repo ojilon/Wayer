@@ -18,6 +18,14 @@ ships.
 - [x] Duplicates (size → partial-hash → full-hash groups)
 - [x] Large files (top-N over a size floor)
 
+> **Active improvement (branch `refactor/duplicates-indexing-core`):**
+> Duplicates v3 = lazy size buckets, fewer reads, streamed atomic output,
+> C++ keeper/summary/reclaimable bytes, grouped UI + multi-select, hardlink
+> awareness, and safe delete/holding-folder policy. See
+> [`native-routes/01-duplicates-route.md`](native-routes/01-duplicates-route.md).
+> Related indexing/search/journal work is mapped in
+> [`native-routes/README.md`](native-routes/README.md).
+
 ## Next (cheap — data already exists)
 
 - [ ] **Large folders rollup** — the `folders` array already in every stats

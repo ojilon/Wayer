@@ -57,3 +57,8 @@ Until you `pull`/merge, local main won't have them. Branches don't auto-sync.
 
 Total: ~78 files. Each file names exact source paths — open them side by side.
 Build loop is always: `./gradlew :app:testDebugUnitTest`, `./gradlew :app:assembleDebug`.
+
+> **New route docs:** for the active branch `refactor/duplicates-indexing-core`,
+> see [`../native-routes/`](../native-routes/README.md) — concrete UI→JNI→C++
+> routes for duplicates, indexing, search, preview/JSON, logging, JNI and
+> front-end safety, plus DSA/bit-level learning notes.

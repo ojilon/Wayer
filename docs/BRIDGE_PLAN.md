@@ -3,6 +3,17 @@
 Status: plan only — implemented one step at a time, each verified on device.
 Vision owner: you. This file is the shared checklist; check boxes as we land steps.
 
+> **Current work (branch `refactor/duplicates-indexing-core`):**
+> routes for duplicates, whole-storage indexing, search, preview/JSON,
+> logging, JNI, and front-end thinning are now documented in
+> [`docs/native-routes/`](native-routes/README.md).
+> Two bridge caveats found during review: (1) `Bridge.run` releases its lease
+> before the Java callback reads the result file (next queued job can overwrite
+> it), and (2) `PathCache.readFile` has no size cap. See
+> [`06-jni-and-bridge.md`](native-routes/06-jni-and-bridge.md).
+> The checkboxes below remain "code done, needs device pass" — do not check
+> them until the device confirms.
+
 - [x] Step 0 — libs vendored (`json.hpp` 3.11.3, SQLite 3.53.4 amalgamation
   proven by host round-trip tests) and CMake targets wired (`wayer_json`,
   `wayer_sqlite3`, missing-install fails fast at configure).

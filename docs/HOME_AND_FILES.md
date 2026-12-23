@@ -82,6 +82,12 @@ No logic is duplicated.
 5. Java turns each name into a `FileItem` and gives the list to `FileAdapter`.
 6. Tapping a folder calls `loadDirectory(item.getPath())` again; Up climbs.
 
+**Known issue (target for branch `refactor/duplicates-indexing-core`):**
+`FilesFragment.parseSimpleFileList` guesses `isDir = !name.contains(".")`, so
+folders like `v1.2` become files. Action 3 should return
+`{name,is_dir,size,mtime}` and Java should stop guessing. See
+[`native-routes/07-frontend-xml-and-safety.md`](native-routes/07-frontend-xml-and-safety.md).
+
 ### Flow – side panel
 - Hamburger opens the drawer.
 - Menu items just call `loadDirectory(...)` with a known path (Downloads, DCIM, etc.).
@@ -99,10 +105,19 @@ No logic is duplicated.
 
 When the user taps a **file** (not a folder):
 
-1. Show a small dialog: “Open” / “Cancel”.
-2. If Open → start `DocumentActivity` (already declared in Manifest).
-3. Text-like files render through the C++ `preview` module (Action 19:
-   capped lines, binary refused). Rich formats wait on third_party engines.
+1. `FilesFragment` opens the row directly through `FileOpenHelper.open(...)`
+   (images → ImageActivity, videos → VideoActivity, everything else →
+   DocumentActivity).
+2. `DocumentActivity` requests a 64 KiB read-only preview through the C++
+   `preview` module (Action 19: `path|max_bytes`).
+3. C++ refuses binary files (NUL sniff) and returns lines as JSON; Java joins
+   and displays them in a single monospace `TextView`.
+
+**Known limitations / active route:** JSON is shown raw/minified, non-UTF-8
+input can corrupt the JSON/JNI boundary, and a single `TextView` is not ideal
+for large text. Planned: format detection, safe encoding normalization,
+nlohmann pretty-print for JSON, line `RecyclerView` with syntax colors. See
+[`native-routes/04-preview-and-json-rendering.md`](native-routes/04-preview-and-json-rendering.md).
 
 ---
 
