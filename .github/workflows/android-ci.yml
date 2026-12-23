@@ -9,10 +9,14 @@ env:
 
 on:
   push:
-    branches: [ main, ci/apk-builds, arena/ac89f52c-wayer, 01_refactor/frontend-m3-adopt ]
+    branches: [ "**" ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   unit-tests:
@@ -87,6 +91,8 @@ jobs:
   build-apks:
     name: Build APKs
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -156,16 +162,56 @@ jobs:
       - name: Build release APK
         run: ./gradlew :app:assembleRelease --stacktrace
 
+      - name: Stage APKs with stable names
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/wayer-debug.apk
+          release_apk=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n1)
+          if [ -n "$release_apk" ]; then
+            cp "$release_apk" dist/wayer-release.apk
+          fi
+          ls -lh dist
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.date_today }} - Wayer - APK debug - ${{ env.VERSION_NAME }}
-          path: app/build/outputs/apk/debug/*.apk
+          path: dist/wayer-debug.apk
           if-no-files-found: error
+          retention-days: 30
 
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.date_today }} - Wayer - APK release - ${{ env.VERSION_NAME }}
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+          path: dist/wayer-release.apk
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # Stable direct-download URL (no login/zip needed on the phone):
+      # https://github.com/<owner>/<repo>/releases/download/ci-latest/wayer-debug.apk
+      - name: Publish debug APK to rolling release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci-latest
+          target_commitish: ${{ github.sha }}
+          name: Wayer CI latest (debug APK)
+          body: |
+            Automatic debug build from `${{ github.ref_name }}` at `${{ github.sha }}`.
+            Download `wayer-debug.apk` below and install it on the phone.
+            This is a debug-signed sideload build (applicationId suffix `.debug`).
+          prerelease: true
+          overwrite_files: true
+          files: dist/wayer-debug.apk
+
+      - name: Add APK links to job summary
+        if: github.event_name != 'pull_request'
+        run: |
+          {
+            echo "### Installable APK"
+            echo
+            echo "- Direct download: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/ci-latest/wayer-debug.apk"
+            echo "- Workflow artifacts: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } >> "$GITHUB_STEP_SUMMARY"
