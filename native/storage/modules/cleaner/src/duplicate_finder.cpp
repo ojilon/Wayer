@@ -7,18 +7,7 @@
 #include <wayer/core/text.hpp>
 #include <wayer/storage/walker.hpp>
 
-#include <algorithm>
-#include <array>
-#include <chrono>
-#include <cstdint>
-#include <filesystem>
-#include <format>
-#include <fstream>
-#include <functional>
 #include <string>
-#include <string_view>
-#include <system_error>
-#include <unordered_map>
 #include <vector>
 
 
