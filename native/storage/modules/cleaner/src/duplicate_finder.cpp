@@ -2,6 +2,8 @@
 // v2 JSON: {"version":2,"duplicate_groups":[[{path,size,mtime}...]],"related_groups":[{key,files:[...]}]}
 // Contract kept: find_duplicates_to_file writes file, returns {"status":"ok","path":...} only.
 #include <filesystem>
+#include <fstream>
+#include <system_error>
 #include <unordered_map>
 #include <wayer/storage/cleaner.hpp>
 
@@ -128,16 +130,82 @@ namespace wayer::storage {
             groups.push_back(std::move(g));
         }
     }
+
+    //---------------------------------------------------------------
+    // Write the groups to out_path as a simple JSON file.
+    // Format is deliberately plain so Java can read it easily.
+    // Atomic: write to .tmp then rename.
+    // --------------------------------------------------------------
+    auto write_groups_file(const std::string& out_path, const std::vector<NameGroup>& groups) -> bool {
+        if(out_path.empty()) return false;
+
+        std::error_code ec;
+        fs::path target(out_path);
+        if(target.has_parent_path()) {
+            fs::create_directories(target.parent_path(), ec);
+        }
+
+        const std::string tmp_path = out_path + ".tmp";
+
+        {
+            std::ofstream out(tmp_path, std::ios::binary | std::ios::trunc);
+            if(!out) return false;
+
+            out << R"({"version":1, "groups":[)";
+
+            for (size_t g = 0; g < groups.size(), ++g) {
+                const NameGroup& grp = groups[g];
+                if (g > 0) out << ",";
+
+                out << R"({"key":")" << core::json::escape(grp.key) << R"(","files":[)";
+
+                for (size_t i = 0; i < grp.files.size(); ++i) {
+                    if(i > 0) out << ",";
+                    out << R"(")"<< core::json::escape(grp.files[i].path) << R"(")";
+                }
+                out << "}}";
+            }
+
+            out << "}}";
+            out.flush();
+            if(!out) {
+                fs::remove(tmp_path, ec);
+                return false;
+            }
+        }
+
+        // Atomic replace
+        fs::rename(tmp_path, target, ec);
+        if(ec){
+            fs::remove(tmp_path, ec);
+            return false;
+        }
+
+        return true;
+    }
 } // namespace (anonymous / private)
 
 // ------------------------------------------------------------------
 // Public entry point that the rest of the system calls.
-// For now it does nothing useful; we will fill it step by step.
+// Simple name-based grouping only. No content is opened.
 // ------------------------------------------------------------------
-std::string find_duplicates_to_file(const std::string& root,
-                                    const std::string& out_path) {
-    // TODO: implement the simple name-grouping version
-    return R"({"status":"error","reason":"not_implemented_yet"})";
+std::string find_duplicates_to_file(const std::string& root, const std::string& out_path) {
+    if (root.empty() || out_path.empty()) {
+        return R"({"status": "error", "reason": "bad args"})"; //bad response, unclear
+    }
+
+    std::vector<FileRef> paths;
+    collect_paths(root, paths);
+
+    std::vector<NameGroup> groups;
+    build_name_groups(paths, groups);
+
+    if(!write_groups_file(out_path, groups)) {
+        return R"({"status":"error", "reason":"write_failed"})";
+    }
+
+    // Return this small status the bridge expects
+    return std::format(R"({{"status}:"ok", "path":"{}", "group_count":{}}})", core::json::escape(out_path), groups.size());
 }
 
 } // namespace wayer::storage
