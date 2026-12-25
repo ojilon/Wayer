@@ -12,53 +12,53 @@
 
 
 namespace wayer::storage {
-
-namespace {
-
-// ------------------------------------------------------------------
-// Plain data only. No methods. Easy to extend later (size, mtime, etc.).
-// ------------------------------------------------------------------
-
-// One file we currently know about. Right now only the path.
-// Later we can add size / mtime without changing the grouping logic.
-struct FileRef {
-    std::string path;
-};
-
-// One group of files that share the same normalized name key.
-struct NameGroup {
-    std::string key;                 // normalized filename
-    std::vector<FileRef> files;      // all paths that share this key
-};
-
-// (future private helpers will go here)
-// ------------------------------------------------------------------
-std::string normalize_name_key(const std::string& filename) {
-    std::string s = filename;
-
-    // Lowercase ASCII letters.
-    for (char& c : s) {
-        if (c >= 'A' && c <= 'Z')
-            c += 'a' - 'A';
+    namespace {
+    
+    // ------------------------------------------------------------------
+    // Plain data only. No methods. Easy to extend later (size, mtime, etc.).
+    // ------------------------------------------------------------------
+    
+    // One file we currently know about. Right now only the path.
+    // Later we can add size / mtime without changing the grouping logic.
+    struct FileRef {
+        std::string path;
+    };
+    
+    // One group of files that share the same normalized name key.
+    struct NameGroup {
+        std::string key;                 // normalized filename
+        std::vector<FileRef> files;      // all paths that share this key
+    };
+    
+    // (future private helpers will go here)
+    // ------------------------------------------------------------------
+    std::string normalize_name_key(const std::string& filename) {
+        std::string s = filename;
+    
+        // Lowercase ASCII letters.
+        for (char& c : s) {
+            if (c >= 'A' && c <= 'Z')
+                c += 'a' - 'A';
+        }
+    
+        // Remove extension.
+        const size_t dot = s.rfind('.');
+        if (dot != std::string::npos && dot > 0)
+            s.resize(dot);
+    
+        // Trim trailing noise.
+        while (!s.empty()) {
+            const char c = s.back();
+    
+            if (c != ' ' && c != '-' && c != '_' && c != '.')
+                break;
+    
+            s.pop_back();
+        }
+    
+        return s;
     }
 
-    // Remove extension.
-    const size_t dot = s.rfind('.');
-    if (dot != std::string::npos && dot > 0)
-        s.resize(dot);
-
-    // Trim trailing noise.
-    while (!s.empty()) {
-        const char c = s.back();
-
-        if (c != ' ' && c != '-' && c != '_' && c != '.')
-            break;
-
-        s.pop_back();
-    }
-
-    return s;
-}
 } // namespace (anonymous / private)
 
 // ------------------------------------------------------------------
