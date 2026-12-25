@@ -153,7 +153,7 @@ namespace wayer::storage {
 
             out << R"({"version":1, "groups":[)";
 
-            for (size_t g = 0; g < groups.size(), ++g) {
+            for (size_t g = 0; g < groups.size(); ++g) {
                 const NameGroup& grp = groups[g];
                 if (g > 0) out << ",";
 
