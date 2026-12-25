@@ -1,6 +1,12 @@
 # wayer_storage_cleaner — duplicates, large files, future junk cleanup
+# Duplicate finder is split by scan phase so the v3 route is easy to follow:
+#   duplicate_finder.cpp (entry) + src/duplicates/*.cpp (helpers per step).
 add_library(wayer_storage_cleaner STATIC
     src/duplicate_finder.cpp
+    src/duplicates/hash_util.cpp
+    src/duplicates/temp_db.cpp
+    src/duplicates/scan_pipeline.cpp
+    src/duplicates/result_writer.cpp
     src/large_files.cpp
 )
 
@@ -16,6 +22,8 @@ target_link_libraries(wayer_storage_cleaner
     PUBLIC
         wayer_core
     PRIVATE
+        # File-backed scan staging (temp SQLite DB) + result streaming.
+        wayer_sqlite3
         project_warnings
 )
 

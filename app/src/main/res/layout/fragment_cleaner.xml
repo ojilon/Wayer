@@ -130,86 +130,101 @@
                 </LinearLayout>
             </ScrollView>
 
-            <!-- 1 · Duplicates utility -->
-            <ScrollView
+            <!-- 1 · Duplicates utility (file-backed, paged list) -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:fillViewport="true">
+                android:orientation="vertical"
+                android:padding="@dimen/spacing_md">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/tab_duplicates"
+                    android:textColor="@color/wayer_text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xs"
+                    android:text="@string/layout_fragment_cleaner_text_3"
+                    android:textColor="@color/wayer_text_secondary"
+                    android:textSize="13sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="@dimen/spacing_md">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/tab_duplicates"
-                        android:textColor="@color/wayer_text_primary"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_xs"
-                        android:text="@string/layout_fragment_cleaner_text_3"
-                        android:textColor="@color/wayer_text_secondary"
-                        android:textSize="13sp" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_sm"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_select_duplicates"
-                            style="@style/Widget.Wayer.GlassButton.Outlined"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/btn_select_duplicates" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_delete_selected"
-                            style="@style/Widget.Wayer.GlassButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="@dimen/spacing_sm"
-                            android:layout_weight="1"
-                            android:enabled="false"
-                            android:text="@string/btn_move_selected" />
-
-                    </LinearLayout>
+                    android:layout_marginTop="@dimen/spacing_sm"
+                    android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_scan_duplicates"
+                        android:id="@+id/btn_select_duplicates"
                         style="@style/Widget.Wayer.GlassButton.Outlined"
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_sm"
-                        android:text="@string/btn_scan_duplicates" />
+                        android:layout_weight="1"
+                        android:text="@string/btn_select_duplicates" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_delete_selected"
+                        style="@style/Widget.Wayer.GlassButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/spacing_sm"
+                        android:layout_weight="1"
+                        android:enabled="false"
+                        android:text="@string/btn_move_selected" />
+
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_scan_duplicates"
+                    style="@style/Widget.Wayer.GlassButton.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_sm"
+                    android:text="@string/btn_scan_duplicates" />
+
+                <TextView
+                    android:id="@+id/duplicates_summary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_sm"
+                    android:textColor="@color/wayer_text_secondary"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <!-- Fixed-height scroll area: RecyclerView lazily binds rows
+                     from DuplicateStore instead of putting the list in a
+                     wrapping ScrollView. -->
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginTop="@dimen/spacing_sm"
+                    android:layout_weight="1">
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/duplicates_list"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_sm"
-                        android:nestedScrollingEnabled="false" />
+                        android:layout_height="match_parent"
+                        android:clipToPadding="false"
+                        android:scrollbars="vertical" />
 
                     <TextView
                         android:id="@+id/duplicates_empty"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:layout_gravity="center"
+                        android:gravity="center"
                         android:text="@string/duplicates_empty"
                         android:textColor="@color/wayer_text_secondary"
                         android:textSize="14sp" />
 
-                </LinearLayout>
-            </ScrollView>
+                </FrameLayout>
+
+            </LinearLayout>
 
             <!-- 2 · Large files utility -->
             <ScrollView

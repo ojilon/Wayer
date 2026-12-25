@@ -29,7 +29,7 @@
     <string name="tab_duplicates">Duplicates</string>
     <string name="tab_large">Large files</string>
     <string name="layout_fragment_cleaner_text_2">Pick a utility to run it</string>
-    <string name="layout_fragment_cleaner_text_3">Tap Select or long-press a file to choose copies to move to holding</string>
+    <string name="layout_fragment_cleaner_text_3">Exact duplicates are byte-verified; related names stay within the same folder. Tap Select or long-press to move a copy to holding.</string>
     <string name="duplicates_empty">No duplicates found yet</string>
     <string name="btn_scan_duplicates">Scan for duplicates</string>
     <string name="btn_select_duplicates">Select</string>
