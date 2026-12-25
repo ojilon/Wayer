@@ -2,6 +2,7 @@
 // v2 JSON: {"version":2,"duplicate_groups":[[{path,size,mtime}...]],"related_groups":[{key,files:[...]}]}
 // Contract kept: find_duplicates_to_file writes file, returns {"status":"ok","path":...} only.
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <system_error>
 #include <unordered_map>
@@ -205,7 +206,7 @@ std::string find_duplicates_to_file(const std::string& root, const std::string& 
     }
 
     // Return this small status the bridge expects
-    return std::format(R"({{"status}:"ok", "path":"{}", "group_count":{}}})", core::json::escape(out_path), groups.size());
+    return std::format(R"({{"status":"ok","path":"{}","group_count":{}}})", core::json::escape(out_path), groups.size());
 }
 
 } // namespace wayer::storage
