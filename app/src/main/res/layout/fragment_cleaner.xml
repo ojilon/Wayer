@@ -158,6 +158,40 @@
                         android:textColor="@color/wayer_text_secondary"
                         android:textSize="13sp" />
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_select_duplicates"
+                            style="@style/Widget.Wayer.GlassButton.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/btn_select_duplicates" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_delete_selected"
+                            style="@style/Widget.Wayer.GlassButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/spacing_sm"
+                            android:layout_weight="1"
+                            android:enabled="false"
+                            android:text="@string/btn_move_selected" />
+
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_scan_duplicates"
+                        style="@style/Widget.Wayer.GlassButton.Outlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="@string/btn_scan_duplicates" />
+
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/duplicates_list"
                         android:layout_width="match_parent"
@@ -173,14 +207,6 @@
                         android:text="@string/duplicates_empty"
                         android:textColor="@color/wayer_text_secondary"
                         android:textSize="14sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_scan_duplicates"
-                        style="@style/Widget.Wayer.GlassButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_lg"
-                        android:text="@string/btn_scan_duplicates" />
 
                 </LinearLayout>
             </ScrollView>

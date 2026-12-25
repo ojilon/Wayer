@@ -33,7 +33,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class CleanerFragment extends Fragment {
 
@@ -45,8 +47,12 @@ public class CleanerFragment extends Fragment {
     private FragmentCleanerBinding binding;
     private FileAdapter adapter;
     // groups[i] = exact duplicates (identical bytes, byte-verified in C++).
-    // related groups are display-only and never auto-deleted (see render below).
+    // related groups are name-based related files (see render below).
     private final List<List<DupEntry>> groups = new ArrayList<>();
+    // Every rendered group, used to prevent selecting/deleting all copies at once.
+    private final List<CleanerGroup> allGroups = new ArrayList<>();
+    private int relatedGroupCount = 0;
+    private int relatedFileCount = 0;
     // Keep rule for theSuggested keeper: "newest" | "oldest" | "shortest".
     // Change this constant (or wire to a spinner) — C++ stays unchanged.
     private String keepRule = "newest";
@@ -70,9 +76,20 @@ public class CleanerFragment extends Fragment {
 
             @Override
             public void onItemLongClick(FileItem item) {
-                confirmDeleteOne(item);
+                // Long-press is the discoverable shortcut into multi-select.
+                if (!adapter.isSelectionMode()) {
+                    adapter.setSelectionMode(true);
+                }
+                adapter.toggleSelection(item.getPath());
             }
         });
+        adapter.setOnSelectionChangedListener(this::updateSelectionUi);
+
+        binding.btnSelectDuplicates.setOnClickListener(v -> {
+            adapter.setSelectionMode(!adapter.isSelectionMode());
+            updateSelectionUi(adapter.getSelectedPaths().size());
+        });
+        binding.btnDeleteSelected.setOnClickListener(v -> confirmDeleteSelected());
 
         setupSidebar();
 
@@ -134,6 +151,10 @@ public class CleanerFragment extends Fragment {
 
     private void renderDuplicatesContent(String content) {
             groups.clear();
+            allGroups.clear();
+            relatedGroupCount = 0;
+            relatedFileCount = 0;
+            adapter.setSelectionMode(false);
             List<FileItem> flat = new ArrayList<>();
 
             try {
@@ -158,7 +179,11 @@ public class CleanerFragment extends Fragment {
                             entries.add(e);
                         }
                         if (entries.size() < 2) continue;
+                        if (!flat.isEmpty()) flat.add(FileItem.divider());
                         groups.add(entries);
+                        List<String> groupPaths = new ArrayList<>();
+                        for (DupEntry entry : entries) groupPaths.add(entry.path);
+                        allGroups.add(new CleanerGroup(null, groupPaths));
                         int keeper = pickKeeper(entries, keepRule);
                         for (int i = 0; i < entries.size(); i++) {
                             DupEntry e = entries.get(i);
@@ -170,8 +195,9 @@ public class CleanerFragment extends Fragment {
                         }
                     }
                 }
-                // Related files: same normalized name, different versions.
-                // Display only — no keeper, no delete affordance beyond open.
+                // Related files: same normalized name, possibly different versions.
+                // Never auto-deleted; the user can explicitly select individual rows
+                // to move to holding, and each group must keep at least one file.
                 JSONArray related = root.optJSONArray("related_groups");
                 if (related != null) {
                     for (int g = 0; g < related.length(); g++) {
@@ -180,6 +206,7 @@ public class CleanerFragment extends Fragment {
                         String key = rg.optString("key", "");
                         JSONArray files = rg.optJSONArray("files");
                         if (files == null || files.length() < 2) continue;
+                        List<FileItem> groupRows = new ArrayList<>();
                         for (int i = 0; i < files.length(); i++) {
                             JSONObject o = files.optJSONObject(i);
                             if (o == null) continue;
@@ -188,11 +215,19 @@ public class CleanerFragment extends Fragment {
                             long size = o.optLong("size", 0);
                             long mtime = o.optLong("mtime", 0);
                             String name = path.substring(path.lastIndexOf('/') + 1);
-                            flat.add(new FileItem(name, path,
+                            groupRows.add(new FileItem(name, path,
                                     "Related to '" + key + "' · " + formatSize(size)
-                                            + " · " + formatDate(mtime) + " · review only",
+                                            + " · " + formatDate(mtime),
                                     false, size));
                         }
+                        if (groupRows.isEmpty()) continue;
+                        if (!flat.isEmpty()) flat.add(FileItem.divider());
+                        flat.addAll(groupRows);
+                        List<String> groupPaths = new ArrayList<>();
+                        for (FileItem row : groupRows) groupPaths.add(row.getPath());
+                        allGroups.add(new CleanerGroup(key, groupPaths));
+                        relatedGroupCount++;
+                        relatedFileCount += groupRows.size();
                     }
                 }
             } catch (JSONException e) {
@@ -208,6 +243,8 @@ public class CleanerFragment extends Fragment {
                 binding.duplicatesEmpty.setVisibility(View.GONE);
                 adapter.submitList(flat);
             }
+            binding.btnSelectDuplicates.setEnabled(!flat.isEmpty());
+            updateSelectionUi(adapter.getSelectedPaths().size());
             updateCardStatus();
     }
 
@@ -291,21 +328,99 @@ public class CleanerFragment extends Fragment {
                 GlassBlur.isSupported() ? "Toggle glass blur" : "Blur unavailable");
     }
 
-    private void confirmDeleteOne(FileItem item) {
+    private void updateSelectionUi(int count) {
+        if (binding == null || adapter == null) return;
+        boolean selecting = adapter.isSelectionMode();
+        binding.btnSelectDuplicates.setText(selecting
+                ? R.string.btn_cancel_selection
+                : R.string.btn_select_duplicates);
+        binding.btnDeleteSelected.setEnabled(selecting && count > 0);
+        binding.btnDeleteSelected.setText(count > 0
+                ? "Move selected (" + count + ")"
+                : getString(R.string.btn_move_selected));
+    }
+
+    private void confirmDeleteSelected() {
+        List<String> selected = adapter.getSelectedPaths();
+        if (selected.isEmpty()) {
+            Toast.makeText(getContext(), "Select at least one file first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Only allow files that are actually part of a rendered group.
+        Set<String> allowed = new HashSet<>();
+        for (CleanerGroup group : allGroups) allowed.addAll(group.paths);
+        List<String> targets = new ArrayList<>();
+        for (String path : selected) {
+            if (allowed.contains(path)) targets.add(path);
+        }
+        if (targets.isEmpty()) {
+            Toast.makeText(getContext(), "Nothing to move", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Safety: never delete every file in a group; at least one copy must remain.
+        Set<String> selectedSet = new HashSet<>(targets);
+        for (CleanerGroup group : allGroups) {
+            if (group.paths.size() < 2) continue;
+            int selectedInGroup = 0;
+            for (String path : group.paths) {
+                if (selectedSet.contains(path)) selectedInGroup++;
+            }
+            if (selectedInGroup == group.paths.size()) {
+                String label = (group.key == null || group.key.isEmpty())
+                        ? "a duplicate group"
+                        : "the group '" + group.key + "'";
+                new AlertDialog.Builder(requireContext())
+                        .setTitle("Keep at least one copy")
+                        .setMessage("You selected every file in " + label
+                                + ". Leave at least one copy unselected so the whole group is not removed.")
+                        .setPositiveButton("OK", null)
+                        .show();
+                return;
+            }
+        }
+
+        String message = "Move " + targets.size()
+                + " selected file(s) to holding?\n\n"
+                + "They are moved to files/wayer/trash, not permanently deleted yet.";
         new AlertDialog.Builder(requireContext())
-                .setTitle("Move this copy to holding?")
-                .setMessage(item.getPath() + "\nHeld 30 days under files/wayer/trash — not permanent.")
-                .setPositiveButton("Move to holding", (d, w) -> {
-                    String trashRoot = PathRegistry.root(requireContext()) + "/trash";
-                    FileMutator.Result r = FileMutator.moveToTrash(item.getPath(), trashRoot);
-                    Toast.makeText(getContext(), r.message, Toast.LENGTH_SHORT).show();
-                    if (r.ok) {
-                        NativeCache.invalidateStatsSnapshot(getContext());
-                        scan();
-                    }
-                })
+                .setTitle("Move selected to holding?")
+                .setMessage(message)
+                .setPositiveButton("Move to holding", (d, w) -> moveSelectedToHolding(targets))
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private void moveSelectedToHolding(List<String> targets) {
+        if (binding == null) return;
+        final android.app.Activity activity = getActivity();
+        if (activity == null) return;
+        String trashRoot = PathRegistry.root(requireContext()) + "/trash";
+        binding.btnDeleteSelected.setEnabled(false);
+        binding.btnSelectDuplicates.setEnabled(false);
+
+        new Thread(() -> {
+            int okCount = 0;
+            int failCount = 0;
+            for (String path : targets) {
+                FileMutator.Result r = FileMutator.moveToTrash(path, trashRoot);
+                if (r.ok) okCount++;
+                else failCount++;
+            }
+            final int okFinal = okCount;
+            final int failFinal = failCount;
+            activity.runOnUiThread(() -> {
+                if (binding == null || getContext() == null) return;
+                binding.btnSelectDuplicates.setEnabled(true);
+                String msg = "Moved " + okFinal + " file(s) to holding";
+                if (failFinal > 0) msg += " · " + failFinal + " failed";
+                Toast.makeText(getContext(), msg, Toast.LENGTH_LONG).show();
+                if (okFinal > 0) NativeCache.invalidateStatsSnapshot(getContext());
+                adapter.setSelectionMode(false);
+                scan();
+            });
+        }, "cleaner-holding").start();
     }
 
     private void scanLargeFiles() {
@@ -377,9 +492,11 @@ public class CleanerFragment extends Fragment {
         if (cardAdapter == null) return;
         int dupFiles = 0;
         for (List<DupEntry> group : groups) dupFiles += group.size();
-        cardAdapter.setStatus(0, groups.isEmpty()
+        int totalGroups = groups.size() + relatedGroupCount;
+        int totalFiles = dupFiles + relatedFileCount;
+        cardAdapter.setStatus(0, totalGroups == 0
                 ? "No duplicates"
-                : groups.size() + " groups · " + dupFiles + " files");
+                : totalGroups + " groups · " + totalFiles + " files");
         int largeCount = largeAdapter != null ? largeAdapter.getItemCount() : 0;
         cardAdapter.setStatus(1, largeCount == 0
                 ? "Files over 10 MB"
@@ -418,6 +535,16 @@ public class CleanerFragment extends Fragment {
             return f.format(new java.util.Date(mtimeUnix * 1000));
         } catch (Exception e) {
             return "unknown date";
+        }
+    }
+
+    /** One rendered group; key is null for exact-duplicate groups. */
+    private static class CleanerGroup {
+        final String key;
+        final List<String> paths;
+        CleanerGroup(String key, List<String> paths) {
+            this.key = key;
+            this.paths = paths;
         }
     }
 
