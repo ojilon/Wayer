@@ -15,4 +15,5 @@ std::string find_large_files(const std::string& root_path, uint64_t min_bytes, i
 std::string find_duplicates_to_file(const std::string& root_path, const std::string& out_path);
 std::string find_large_files_to_file(const std::string& root_path, uint64_t min_bytes,
                                      int max_results, const std::string& out_path);
+std::string normalize_name_key(const std::string& filname);
 } // namespace wayer::storage
