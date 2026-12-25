@@ -43,7 +43,33 @@ struct NameGroup {
 };
 
 // (future private helpers will go here)
+// ------------------------------------------------------------------
+std::string normalize_name_key(const std::string& filename) {
+    std::string s = filename;
 
+    // Lowercase ASCII letters.
+    for (char& c : s) {
+        if (c >= 'A' && c <= 'Z')
+            c += 'a' - 'A';
+    }
+
+    // Remove extension.
+    const size_t dot = s.rfind('.');
+    if (dot != std::string::npos && dot > 0)
+        s.resize(dot);
+
+    // Trim trailing noise.
+    while (!s.empty()) {
+        const char c = s.back();
+
+        if (c != ' ' && c != '-' && c != '_' && c != '.')
+            break;
+
+        s.pop_back();
+    }
+
+    return s;
+}
 } // namespace (anonymous / private)
 
 // ------------------------------------------------------------------
