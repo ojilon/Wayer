@@ -2,7 +2,12 @@
 
 Android app for local file management and transfers with **WayerPC** over hotspot.
 
-This document matches the **current** codebase on branch `refactor/native-modules`.
+This document matches the codebase on `main` (after the native-modules
+migration). Active route work lives on branch
+`refactor/duplicates-indexing-core` and is documented in
+[docs/native-routes/](docs/native-routes/README.md) — duplicates, indexing,
+search, preview/JSON, logging, JNI and front-end hygiene. Check that folder
+first for current plans before assuming this overview is fully up to date.
 
 ---
 
@@ -24,8 +29,13 @@ Min SDK **26**, compile SDK **36**, target SDK **34**.
 ```bash
 git clone https://github.com/ojilon/Wayer.git
 cd Wayer
-git checkout refactor/native-modules
+git checkout main
+# or continue work on the active route branch:
+git checkout refactor/duplicates-indexing-core
 ```
+
+CI builds every pushed branch and publishes the debug APK at:
+`https://github.com/ojilon/Wayer/releases/download/ci-latest/wayer-debug.apk`
 
 ---
 
@@ -153,7 +163,13 @@ Java sockets (NetworkManager) stay on the Java side.
 | 19 | Read text file | `path\|bytes` → capped lines (read-only) |
 
 Action 7 (inline stats) was retired into 13. See `native/FUTURE_JNI_AND_CPP23.md`
-for the roadmap and `docs/BRIDGE_PLAN.md` for the file-backed protocol.
+for the roadmap, `docs/BRIDGE_PLAN.md` for the file-backed protocol, and
+`docs/native-routes/` for the active improvement routes (duplicates, index,
+search, preview, logging, JNI, front-end).
+
+> Note: Actions 15, 17 and 18 are already wired in code (Transfer index build,
+> meta-check and global search). `MANAGE_EXTERNAL_STORAGE` is still missing
+> from the manifest — see `docs/native-routes/02-indexing-and-config-formats.md`.
 
 ### Main source map
 

@@ -26,6 +26,20 @@ Sockets/hotspot protocol remain **Java** (`NetworkManager`) by project rule; nat
 - Prefer `std::filesystem`, ranges, `string_view`, `optional`, `expected`-style error returns inside engines.
 - Document each new action ID in `docs/STORAGE_AND_TRANSFER.md` when added.
 
+## Active improvement routes
+
+The branch `refactor/duplicates-indexing-core` is pairing this roadmap with
+route-by-route plans in
+[`docs/native-routes/`](../docs/native-routes/README.md):
+
+- duplicate scan v3 + safe delete/holding policy,
+- index metadata/atomic writes → SQLite phases + root/permission fixes,
+- tokenized multi-word search + ranking,
+- safe text/JSON/config preview rendering,
+- rotating runtime logging,
+- JNI UTF-8 conversion, JSON payloads, exception barrier, lease lifetime,
+- Java/XML thinning + file-mutation safety.
+
 ## Action ID roadmap
 
 | ID | Name | Notes |

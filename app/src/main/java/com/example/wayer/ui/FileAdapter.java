@@ -23,6 +23,9 @@ import java.util.Set;
  */
 public class FileAdapter extends RecyclerView.Adapter<FileAdapter.ViewHolder> {
 
+    private static final int VIEW_TYPE_FILE = 0;
+    private static final int VIEW_TYPE_DIVIDER = 1;
+
     public interface OnItemClickListener {
         void onItemClick(FileItem item);
         void onItemLongClick(FileItem item);
@@ -51,6 +54,7 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.ViewHolder> {
         selectionMode = on;
         if (!on) selectedPaths.clear();
         notifyDataSetChanged();
+        if (selectionListener != null) selectionListener.onSelectionChanged(selectedPaths.size());
     }
 
     public boolean isSelectionMode() {
@@ -78,17 +82,33 @@ public class FileAdapter extends RecyclerView.Adapter<FileAdapter.ViewHolder> {
         notifyDataSetChanged();
     }
 
+    @Override
+    public int getItemViewType(int position) {
+        return items.get(position).isDivider() ? VIEW_TYPE_DIVIDER : VIEW_TYPE_FILE;
+    }
+
     @NonNull
     @Override
     public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        int layout = viewType == VIEW_TYPE_DIVIDER
+                ? R.layout.item_group_divider
+                : R.layout.item_file;
         View view = LayoutInflater.from(parent.getContext())
-                .inflate(R.layout.item_file, parent, false);
+                .inflate(layout, parent, false);
         return new ViewHolder(view);
     }
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         FileItem item = items.get(position);
+        if (item.isDivider()) {
+            holder.itemView.setOnClickListener(null);
+            holder.itemView.setOnLongClickListener(null);
+            holder.itemView.setClickable(false);
+            holder.itemView.setFocusable(false);
+            return;
+        }
+
         holder.name.setText(item.getName());
         holder.details.setText(item.getDetails());
         holder.icon.setImageResource(iconFor(item));

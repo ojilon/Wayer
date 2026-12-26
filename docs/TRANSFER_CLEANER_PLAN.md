@@ -39,14 +39,19 @@ tap-through. Check boxes only after the device confirms.
 
 ## Build order (proposed)
 
-Done: A1 → A2 → B3 → A3 → A4 → B1 → B2 → B4 → C1.
-Remaining: B5 → D1 → D2 → D3.
+Done: A1 → A2 → B3 → A3 → A4 → B1 → B2 → B4 → C1 → B5 → D1 → D3.
+Remaining: D2 (real file-type icons).
 
 ## Out of scope for this file
 
 - Native transfer protocol changes (PC side untouched — the sanitize fix is
   phone-side token shaping only).
+- Duplicates v3, index/SQLite, search ranking, preview, logging, JNI hardening:
+  active working branch `refactor/duplicates-indexing-core`, documented in
+  [`native-routes/`](native-routes/README.md).
 - Auto-clean rules, trash system (see `CLEANER_IDEAS.md` "Later" — needs its
-  own design doc first).
+  own design doc first; the duplicate holding-folder design is covered in
+  [`native-routes/01-duplicates-route.md`](native-routes/01-duplicates-route.md)).
 - Rich document rendering (`preview` module + third-party engines continue
-  on their own track).
+  on their own track; see
+  [`native-routes/04-preview-and-json-rendering.md`](native-routes/04-preview-and-json-rendering.md)).

@@ -25,8 +25,12 @@ StorageFragment / HomeFragment
 ```
 
 Device capacity comes from `StorageCapacity.queryDeviceBytes`
-(`StorageStatsManager`, `StatFs` fallback); native falls back to its retail
-floor when Java passes 0.
+(`StorageStatsManager`, `StatFs` fallback); native currently falls back to a
+retail 64 GB floor when Java passes 0. **Open issue:** that fallback fabricates
+a device size/system padding when the real query fails; prefer reporting
+unknown partition values rather than invented numbers (see
+[`native-routes/02-indexing-and-config-formats.md`](native-routes/02-indexing-and-config-formats.md)).
+Snapshot writes should also become atomic (temp + rename).
 
 ### Category “graph”
 No chart library. A horizontal `LinearLayout` with five coloured `View`s.  
@@ -154,11 +158,19 @@ shared storage (see `storage/AppDirs.java` — single policy for the app):
 | 12 | APPLY_ORGANIZE | Organize (plan file in, report out) |
 | 13 | GET_CACHED_STATS | Storage + Home via bridge/Stats (file-backed, force on 0) |
 | 14 | INIT_APP_PATHS | MainActivity (once at startup) |
-| 15 | BUILD_INDEX | planned UI (Transfer refresh / Files) |
+| 15 | BUILD_INDEX | Transfer refresh / index meta-gated rebuild (`index.cpp`) |
 | 16 | INVALIDATE_CACHE | delete / organize flows via `NativeCache` |
-| 17 | INDEX_META | planned UI |
-| 18 | SEARCH_INDEX | planned UI (`query\|max_results`) |
+| 17 | INDEX_META | Transfer index freshness check |
+| 18 | SEARCH_INDEX | Transfer global search (file-backed, capped matches) |
 | 19 | READ_TEXT_FILE | Document viewer (`path\|max_bytes`, read-only) |
+
+> **Current work:** duplicate scan output/UI/deletion safety, index schema
+> (JSON → SQLite phases), search ranking/multi-word queries, JSON preview,
+> logging, and JNI hardening are planned in
+> [`docs/native-routes/`](native-routes/README.md).
+> Remember: `MANAGE_EXTERNAL_STORAGE` is not yet declared in the manifest,
+> so the All Files Access flow can fail on modern Android — see
+> [Route 2](native-routes/02-indexing-and-config-formats.md).
 
 ---
 

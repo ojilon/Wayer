@@ -90,6 +90,16 @@ When you pick a library:
 Text preview already works today through `native/preview/` (Action 19) —
 rich rendering is what waits on libraries.
 
+**Current work (branch `refactor/duplicates-indexing-core`):** improve the
+text/JSON/config preview path before adding heavy formats — format detection,
+UTF-8/UTF-16 normalization, nlohmann JSON pretty-print, safe JNI text
+transport, and a `RecyclerView` line renderer with truncation/error states.
+See
+[`native-routes/04-preview-and-json-rendering.md`](native-routes/04-preview-and-json-rendering.md).
+Also note all non-image/video extensions currently route to `DocumentActivity`
+(PDF/DOCX/ZIP included); show an explicit unsupported/metadata state instead
+of dumping binary-ish text.
+
 ---
 
 ## Learning points

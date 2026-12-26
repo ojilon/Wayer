@@ -1,8 +1,17 @@
 // CleanerFragment.java — home of the file-cleaner utilities.
-// Today it hosts the duplicates scan directly; per TRANSFER_CLEANER_PLAN.md
-// it grows a card grid + sideways utility tabs (duplicates first).
+//
+// Duplicates route (file-backed, low-memory):
+//   scan() -> NativeEngine.findDuplicatesAsync(root, <module>/duplicates.json)
+//   -> Bridge action 10 -> duplicate_finder.cpp (SQLite temp staging -> JSONL)
+//   -> DuplicateStore.open(file) on a worker thread (header + page offsets)
+//   -> DuplicateAdapter reads pages on demand from DuplicateStore
+//   -> RecyclerView scrolls the full list while holding only a few pages.
+//
+// Selection/move stays user-driven: only explicitly selected rows are kept in
+// memory, selecting an entire group is blocked, and moves go to holding/trash.
 package com.example.wayer.ui;
 
+import android.app.Activity;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -11,20 +20,19 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.view.GravityCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.core.view.GravityCompat;
-
 
 import com.example.wayer.R;
-import com.example.wayer.core.GlassBlur;
-import com.example.wayer.core.ThemePrefs;
-import com.example.wayer.core.UiChrome;
 import com.example.wayer.bridge.NativeCache;
 import com.example.wayer.bridge.NativeEngine;
 import com.example.wayer.bridge.PathCache;
 import com.example.wayer.bridge.PathRegistry;
+import com.example.wayer.core.GlassBlur;
+import com.example.wayer.core.ThemePrefs;
+import com.example.wayer.core.UiChrome;
 import com.example.wayer.databinding.FragmentCleanerBinding;
 import com.example.wayer.storage.FileMutator;
 
@@ -32,6 +40,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,13 +52,12 @@ public class CleanerFragment extends Fragment {
     private static final long LARGE_MIN_BYTES = 10L * 1024 * 1024;
 
     private FragmentCleanerBinding binding;
-    private FileAdapter adapter;
-    // groups[i] = exact duplicates (identical bytes, byte-verified in C++).
-    // related groups are display-only and never auto-deleted (see render below).
-    private final List<List<DupEntry>> groups = new ArrayList<>();
-    // Keep rule for theSuggested keeper: "newest" | "oldest" | "shortest".
-    // Change this constant (or wire to a spinner) — C++ stays unchanged.
-    private String keepRule = "newest";
+    private DuplicateAdapter adapter;
+    private DuplicateStore duplicateStore;
+    // Incremented for each scan / destroyed view so stale worker callbacks are
+    // ignored instead of touching a detached binding.
+    private int scanGeneration = 0;
+
     private FileAdapter largeAdapter;
     private CleanerCardAdapter cardAdapter;
     private final List<CleanerCardAdapter.Card> cards = new ArrayList<>();
@@ -58,24 +66,8 @@ public class CleanerFragment extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle saved) {
         binding = FragmentCleanerBinding.inflate(inflater, container, false);
 
-        adapter = new FileAdapter();
-        binding.duplicatesList.setLayoutManager(new LinearLayoutManager(requireContext()));
-        binding.duplicatesList.setAdapter(adapter);
-
-        adapter.setOnItemClickListener(new FileAdapter.OnItemClickListener() {
-            @Override
-            public void onItemClick(FileItem item) {
-                FileOpenHelper.open(requireContext(), item.getPath());
-            }
-
-            @Override
-            public void onItemLongClick(FileItem item) {
-                confirmDeleteOne(item);
-            }
-        });
-
+        setupDuplicatesList();
         setupSidebar();
-
         setupCardGrid();
         setupTabs();
 
@@ -85,7 +77,6 @@ public class CleanerFragment extends Fragment {
         largeAdapter = new FileAdapter();
         binding.largeFilesList.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.largeFilesList.setAdapter(largeAdapter);
-
         largeAdapter.setOnItemClickListener(new FileAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(FileItem item) {
@@ -103,116 +94,257 @@ public class CleanerFragment extends Fragment {
         return binding.getRoot();
     }
 
+    private void setupDuplicatesList() {
+        adapter = new DuplicateAdapter();
+        binding.duplicatesList.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.duplicatesList.setAdapter(adapter);
+        binding.duplicatesList.addItemDecoration(
+                new GroupDividerDecoration(requireContext(), adapter));
+
+        adapter.setListener(new DuplicateAdapter.Listener() {
+            @Override
+            public void onOpenRow(DuplicateStore.Row row) {
+                FileOpenHelper.open(requireContext(), row.path);
+            }
+
+            @Override
+            public void onLongPressRow(DuplicateStore.Row row) {
+                // Long-press is the discoverable shortcut into multi-select.
+                if (!adapter.isSelectionMode()) {
+                    adapter.setSelectionMode(true);
+                }
+                adapter.toggleSelection(row);
+            }
+
+            @Override
+            public void onSelectionChanged(int count) {
+                updateSelectionUi(count);
+            }
+        });
+
+        binding.btnSelectDuplicates.setOnClickListener(v -> {
+            adapter.setSelectionMode(!adapter.isSelectionMode());
+            updateSelectionUi(adapter.getSelectedRows().size());
+        });
+        binding.btnDeleteSelected.setOnClickListener(v -> confirmDeleteSelected());
+    }
+
+    // ---------------------------------------------------------------------
+    // Duplicate scan + file-backed store opening
+    // ---------------------------------------------------------------------
+
     private void scan() {
+        if (binding == null) return;
         String dir = PathRegistry.moduleDir(getContext(), "cleaner");
         if (dir.isEmpty()) {
             binding.duplicatesEmpty.setText("Storage not ready");
             binding.duplicatesEmpty.setVisibility(View.VISIBLE);
             return;
         }
-        String out = dir + "/duplicates.json";
-        PathCache.remember(DUPLICATES_JOB, out);
 
-        binding.duplicatesEmpty.setText("Scanning…");
+        final String out = dir + "/duplicates.json";
+        PathCache.remember(DUPLICATES_JOB, out);
+        final int generation = ++scanGeneration;
+
+        binding.duplicatesEmpty.setText("Scanning file storage…");
         binding.duplicatesEmpty.setVisibility(View.VISIBLE);
+        binding.btnScanDuplicates.setEnabled(false);
+        binding.btnSelectDuplicates.setEnabled(false);
+        binding.btnDeleteSelected.setEnabled(false);
 
         NativeEngine.findDuplicatesAsync(ROOT, out, rawJson -> {
-            if (binding == null) return;
+            if (binding == null || getContext() == null || generation != scanGeneration) return;
+            binding.btnScanDuplicates.setEnabled(true);
+
             if ("busy".equals(PathCache.reason(rawJson))) {
                 Toast.makeText(getContext(), "Scan already running", Toast.LENGTH_SHORT).show();
+                refreshDuplicateControls();
                 return;
             }
-            String content = PathCache.readFile(PathCache.envelopePath(rawJson));
-            if (content == null) {
+            final String resultPath = PathCache.envelopePath(rawJson);
+            if (resultPath.isEmpty()) {
                 binding.duplicatesEmpty.setText("Scan failed");
                 binding.duplicatesEmpty.setVisibility(View.VISIBLE);
+                refreshDuplicateControls();
                 return;
             }
-            renderDuplicatesContent(content);
+            openDuplicateStoreAsync(new File(resultPath), generation);
         });
     }
 
-    private void renderDuplicatesContent(String content) {
-            groups.clear();
-            List<FileItem> flat = new ArrayList<>();
+    /**
+     * Opening the JSONL file scans it once for page offsets and parses only the
+     * header; do that off the UI thread so a huge result never blocks the UI.
+     */
+    private void openDuplicateStoreAsync(File resultFile, int generation) {
+        final Activity activity = getActivity();
+        if (activity == null) return;
 
+        new Thread(() -> {
+            DuplicateStore opened = null;
+            String error = null;
             try {
-                JSONObject root = new JSONObject(content);
-                JSONArray dupGroups = root.optJSONArray("duplicate_groups");
-                if (dupGroups != null) {
-                    for (int g = 0; g < dupGroups.length(); g++) {
-                        JSONArray group = dupGroups.getJSONArray(g);
-                        List<DupEntry> entries = new ArrayList<>();
-                        for (int i = 0; i < group.length(); i++) {
-                            Object raw = group.opt(i);
-                            DupEntry e;
-                            if (raw instanceof JSONObject) {
-                                JSONObject o = (JSONObject) raw;
-                                e = new DupEntry(o.optString("path", ""),
-                                        o.optLong("size", 0), o.optLong("mtime", 0));
-                            } else {
-                                // Legacy v1 shape: bare path strings.
-                                e = new DupEntry(group.getString(i), 0, 0);
-                            }
-                            if (e.path.isEmpty()) continue;
-                            entries.add(e);
-                        }
-                        if (entries.size() < 2) continue;
-                        groups.add(entries);
-                        int keeper = pickKeeper(entries, keepRule);
-                        for (int i = 0; i < entries.size(); i++) {
-                            DupEntry e = entries.get(i);
-                            String name = e.path.substring(e.path.lastIndexOf('/') + 1);
-                            String mark = (i == keeper) ? "KEEP? " : "Copy " + (i + 1) + " of " + entries.size();
-                            flat.add(new FileItem(name, e.path,
-                                    mark + " · " + formatSize(e.size) + " · " + formatDate(e.mtime),
-                                    false, e.size));
-                        }
-                    }
-                }
-                // Related files: same normalized name, different versions.
-                // Display only — no keeper, no delete affordance beyond open.
-                JSONArray related = root.optJSONArray("related_groups");
-                if (related != null) {
-                    for (int g = 0; g < related.length(); g++) {
-                        JSONObject rg = related.optJSONObject(g);
-                        if (rg == null) continue;
-                        String key = rg.optString("key", "");
-                        JSONArray files = rg.optJSONArray("files");
-                        if (files == null || files.length() < 2) continue;
-                        for (int i = 0; i < files.length(); i++) {
-                            JSONObject o = files.optJSONObject(i);
-                            if (o == null) continue;
-                            String path = o.optString("path", "");
-                            if (path.isEmpty()) continue;
-                            long size = o.optLong("size", 0);
-                            long mtime = o.optLong("mtime", 0);
-                            String name = path.substring(path.lastIndexOf('/') + 1);
-                            flat.add(new FileItem(name, path,
-                                    "Related to '" + key + "' · " + formatSize(size)
-                                            + " · " + formatDate(mtime) + " · review only",
-                                    false, size));
-                        }
-                    }
-                }
-            } catch (JSONException e) {
-                e.printStackTrace();
-                Toast.makeText(getContext(), "Failed to parse duplicates", Toast.LENGTH_SHORT).show();
+                opened = DuplicateStore.open(resultFile);
+            } catch (Exception e) {
+                error = e.getMessage();
             }
-
-            if (flat.isEmpty()) {
-                binding.duplicatesEmpty.setText("No duplicates found");
-                binding.duplicatesEmpty.setVisibility(View.VISIBLE);
-                adapter.submitList(null);
-            } else {
-                binding.duplicatesEmpty.setVisibility(View.GONE);
-                adapter.submitList(flat);
-            }
-            updateCardStatus();
+            final DuplicateStore storeFinal = opened;
+            final String errorFinal = error;
+            activity.runOnUiThread(() -> {
+                if (binding == null || getContext() == null || generation != scanGeneration) {
+                    if (storeFinal != null) storeFinal.close();
+                    return;
+                }
+                if (storeFinal == null) {
+                    binding.duplicatesEmpty.setText(
+                            "Could not read duplicate index" + (errorFinal != null ? ": " + errorFinal : ""));
+                    binding.duplicatesEmpty.setVisibility(View.VISIBLE);
+                    refreshDuplicateControls();
+                    return;
+                }
+                applyDuplicateStore(storeFinal);
+            });
+        }, "duplicate-store-open").start();
     }
 
-    // add this method to CleanerFragment.java, called from onCreateView
-    // (add `setupSidebar();` right after the adapter/RecyclerView setup, before `scan();`)
+    private void applyDuplicateStore(DuplicateStore store) {
+        if (binding == null) {
+            store.close();
+            return;
+        }
+        if (duplicateStore != null) duplicateStore.close();
+        duplicateStore = store;
+        adapter.setStore(store);
+        binding.duplicatesList.scrollToPosition(0);
+
+        DuplicateStore.Header header = store.header();
+        boolean empty = store.rowCount() == 0;
+        if (empty) {
+            binding.duplicatesEmpty.setText("No duplicates found");
+            binding.duplicatesEmpty.setVisibility(View.VISIBLE);
+            binding.duplicatesSummary.setVisibility(View.GONE);
+        } else {
+            binding.duplicatesEmpty.setVisibility(View.GONE);
+            binding.duplicatesSummary.setVisibility(View.VISIBLE);
+            StringBuilder summary = new StringBuilder();
+            summary.append(header.duplicateGroups).append(" exact duplicate group(s) · ")
+                    .append(header.duplicateFiles).append(" files");
+            if (header.reclaimableBytes > 0) {
+                summary.append(" · ")
+                        .append(FileFormats.formatSize(header.reclaimableBytes))
+                        .append(" reclaimable");
+            }
+            summary.append("\n")
+                    .append(header.relatedGroups).append(" related group(s) · ")
+                    .append(header.relatedFiles).append(" files · scanned ")
+                    .append(header.scannedFiles).append(" files");
+            binding.duplicatesSummary.setText(summary.toString());
+        }
+        updateCardStatus();
+        refreshDuplicateControls();
+    }
+
+    private void refreshDuplicateControls() {
+        if (binding == null) return;
+        boolean hasRows = duplicateStore != null && duplicateStore.rowCount() > 0;
+        binding.btnSelectDuplicates.setEnabled(hasRows);
+        updateSelectionUi(adapter.getSelectedRows().size());
+    }
+
+    // ---------------------------------------------------------------------
+    // Selection + safe move-to-holding
+    // ---------------------------------------------------------------------
+
+    private void updateSelectionUi(int count) {
+        if (binding == null || adapter == null) return;
+        boolean selecting = adapter.isSelectionMode();
+        binding.btnSelectDuplicates.setText(selecting
+                ? R.string.btn_cancel_selection
+                : R.string.btn_select_duplicates);
+        binding.btnDeleteSelected.setEnabled(selecting && count > 0);
+        binding.btnDeleteSelected.setText(count > 0
+                ? "Move selected (" + count + ")"
+                : getString(R.string.btn_move_selected));
+    }
+
+    private void confirmDeleteSelected() {
+        List<DuplicateStore.Row> selected = adapter.getSelectedRows();
+        if (selected.isEmpty()) {
+            Toast.makeText(getContext(), "Select at least one file first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Safety: never move every file in a group; at least one copy remains.
+        String blockedGroup = adapter.findFullySelectedGroupLabel();
+        if (blockedGroup != null) {
+            new AlertDialog.Builder(requireContext())
+                    .setTitle("Keep at least one copy")
+                    .setMessage("You selected every file in " + blockedGroup
+                            + ". Leave at least one copy unselected so the whole group is not removed.")
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
+
+        List<String> targets = new ArrayList<>();
+        StringBuilder preview = new StringBuilder();
+        for (int i = 0; i < selected.size(); i++) {
+            DuplicateStore.Row row = selected.get(i);
+            targets.add(row.path);
+            if (i < 5) {
+                preview.append(row.path).append('\n');
+            }
+        }
+        if (selected.size() > 5) {
+            preview.append("… and ").append(selected.size() - 5).append(" more\n");
+        }
+
+        String message = "Move " + targets.size()
+                + " selected file(s) to holding?\n\n"
+                + preview
+                + "\nThey are moved to files/wayer/trash, not permanently deleted yet.";
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Move selected to holding?")
+                .setMessage(message)
+                .setPositiveButton("Move to holding", (d, w) -> moveSelectedToHolding(targets))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void moveSelectedToHolding(List<String> targets) {
+        if (binding == null) return;
+        final Activity activity = getActivity();
+        if (activity == null) return;
+        final String trashRoot = PathRegistry.root(requireContext()) + "/trash";
+        binding.btnDeleteSelected.setEnabled(false);
+        binding.btnSelectDuplicates.setEnabled(false);
+
+        new Thread(() -> {
+            int okCount = 0;
+            int failCount = 0;
+            for (String path : targets) {
+                FileMutator.Result r = FileMutator.moveToTrash(path, trashRoot);
+                if (r.ok) okCount++;
+                else failCount++;
+            }
+            final int okFinal = okCount;
+            final int failFinal = failCount;
+            activity.runOnUiThread(() -> {
+                if (binding == null || getContext() == null) return;
+                String msg = "Moved " + okFinal + " file(s) to holding";
+                if (failFinal > 0) msg += " · " + failFinal + " failed";
+                Toast.makeText(getContext(), msg, Toast.LENGTH_LONG).show();
+                if (okFinal > 0) NativeCache.invalidateStatsSnapshot(getContext());
+                adapter.setSelectionMode(false);
+                scan();
+            });
+        }, "cleaner-holding").start();
+    }
+
+    // ---------------------------------------------------------------------
+    // Sidebar, utility cards, tabs (unchanged cleaner chrome)
+    // ---------------------------------------------------------------------
+
     private void setupCardGrid() {
         cards.add(new CleanerCardAdapter.Card(
                 "Duplicates", R.drawable.ic_nav_cleaner, "Find repeated files", true));
@@ -291,24 +423,12 @@ public class CleanerFragment extends Fragment {
                 GlassBlur.isSupported() ? "Toggle glass blur" : "Blur unavailable");
     }
 
-    private void confirmDeleteOne(FileItem item) {
-        new AlertDialog.Builder(requireContext())
-                .setTitle("Move this copy to holding?")
-                .setMessage(item.getPath() + "\nHeld 30 days under files/wayer/trash — not permanent.")
-                .setPositiveButton("Move to holding", (d, w) -> {
-                    String trashRoot = PathRegistry.root(requireContext()) + "/trash";
-                    FileMutator.Result r = FileMutator.moveToTrash(item.getPath(), trashRoot);
-                    Toast.makeText(getContext(), r.message, Toast.LENGTH_SHORT).show();
-                    if (r.ok) {
-                        NativeCache.invalidateStatsSnapshot(getContext());
-                        scan();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
+    // ---------------------------------------------------------------------
+    // Large files utility (still a small top-N list)
+    // ---------------------------------------------------------------------
 
     private void scanLargeFiles() {
+        if (binding == null) return;
         String dir = PathRegistry.moduleDir(getContext(), "cleaner");
         if (dir.isEmpty()) {
             binding.largeFilesEmpty.setText("Storage not ready");
@@ -351,7 +471,7 @@ public class CleanerFragment extends Fragment {
                     items.add(new FileItem(
                             o.getString("name"),
                             o.getString("path"),
-                            formatSize(size),
+                            FileFormats.formatSize(size),
                             false,
                             size
                     ));
@@ -363,7 +483,7 @@ public class CleanerFragment extends Fragment {
         }
 
         if (items.isEmpty()) {
-            binding.largeFilesEmpty.setText("No files ≥ " + formatSize(LARGE_MIN_BYTES));
+            binding.largeFilesEmpty.setText("No files ≥ " + FileFormats.formatSize(LARGE_MIN_BYTES));
             binding.largeFilesEmpty.setVisibility(View.VISIBLE);
             largeAdapter.submitList(null);
         } else {
@@ -375,11 +495,16 @@ public class CleanerFragment extends Fragment {
 
     private void updateCardStatus() {
         if (cardAdapter == null) return;
-        int dupFiles = 0;
-        for (List<DupEntry> group : groups) dupFiles += group.size();
-        cardAdapter.setStatus(0, groups.isEmpty()
+        long totalGroups = 0;
+        long totalFiles = 0;
+        if (duplicateStore != null) {
+            DuplicateStore.Header header = duplicateStore.header();
+            totalGroups = header.totalGroups();
+            totalFiles = header.duplicateFiles + header.relatedFiles;
+        }
+        cardAdapter.setStatus(0, totalGroups == 0
                 ? "No duplicates"
-                : groups.size() + " groups · " + dupFiles + " files");
+                : totalGroups + " groups · " + totalFiles + " files");
         int largeCount = largeAdapter != null ? largeAdapter.getItemCount() : 0;
         cardAdapter.setStatus(1, largeCount == 0
                 ? "Files over 10 MB"
@@ -403,57 +528,14 @@ public class CleanerFragment extends Fragment {
                 .show();
     }
 
-    private static String formatSize(long bytes) {
-        if (bytes < 1024) return bytes + " B";
-        if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);
-        if (bytes < 1024L * 1024 * 1024) return String.format("%.1f MB", bytes / (1024.0 * 1024));
-        return String.format("%.1f GB", bytes / (1024.0 * 1024 * 1024));
-    }
-
-    private static String formatDate(long mtimeUnix) {
-        if (mtimeUnix <= 0) return "unknown date";
-        try {
-            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd",
-                    java.util.Locale.US);
-            return f.format(new java.util.Date(mtimeUnix * 1000));
-        } catch (Exception e) {
-            return "unknown date";
-        }
-    }
-
-    /** One exact-duplicate file with eraser info. Chosen-folder rule is done by path prefix in UI. */
-    private static class DupEntry {
-        final String path;
-        final long size;
-        final long mtime;
-        DupEntry(String path, long size, long mtime) {
-            this.path = path; this.size = size; this.mtime = mtime;
-        }
-    }
-
-    /** Keeper suggestion only — user still confirms. shortest = shortest full path. */
-    private static int pickKeeper(List<DupEntry> entries, String rule) {
-        if (entries.isEmpty()) return 0;
-        int best = 0;
-        for (int i = 1; i < entries.size(); i++) {
-            DupEntry a = entries.get(best);
-            DupEntry b = entries.get(i);
-            if ("oldest".equals(rule)) {
-                long am = a.mtime == 0 ? Long.MAX_VALUE : a.mtime;
-                long bm = b.mtime == 0 ? Long.MAX_VALUE : b.mtime;
-                if (bm < am) best = i;
-            } else if ("shortest".equals(rule)) {
-                if (b.path.length() < a.path.length()) best = i;
-            } else { // "newest" default
-                if (b.mtime > a.mtime) best = i;
-            }
-        }
-        return best;
-    }
-
     @Override
     public void onDestroyView() {
-        super.onDestroyView();
+        scanGeneration++;
+        if (duplicateStore != null) {
+            duplicateStore.close();
+            duplicateStore = null;
+        }
         binding = null;
+        super.onDestroyView();
     }
 }

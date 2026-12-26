@@ -73,6 +73,19 @@ app/build/outputs/apk/release/app-release-unsigned.apk  # if no signing config
 
 Debug builds get `applicationId` suffix `.debug` and version suffix `-debug` so they can sit next to a release install.
 
+### CI builds & phone downloads
+
+`.github/workflows/android-ci.yml` builds on every pushed branch, uploads
+debug/release artifacts for 30 days, and publishes the installable debug APK to
+a rolling prerelease:
+
+```text
+https://github.com/ojilon/Wayer/releases/download/ci-latest/wayer-debug.apk
+```
+
+Steps also appear under the Actions run summary. Prefer this over local Gradle
+builds when the phone has little free storage.
+
 ---
 
 ## 4. Signing a release APK

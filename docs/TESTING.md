@@ -112,7 +112,24 @@ Needs a device/emulator. Dependencies are already in `app/build.gradle`.
 
 ## GitHub Actions
 
-`.github/workflows/android-ci.yml` runs unit tests on push/PR.
+`.github/workflows/android-ci.yml` now:
+
+- runs on **every pushed branch** (plus PRs to `main` and manual dispatch),
+- runs unit tests and builds debug + release APKs,
+- uploads artifacts for 30 days,
+- on non-PR pushes publishes the debug-signed APK to the rolling prerelease
+  `ci-latest`:
+
+```text
+https://github.com/ojilon/Wayer/releases/download/ci-latest/wayer-debug.apk
+```
+
+Use the direct release APK on the phone instead of building locally when phone
+storage is tight. The debug package has `.debug` ID suffix, so it can sit next
+to a release install.
+
+Route-by-route plans and learning notes live in
+[`docs/native-routes/`](native-routes/README.md).
 
 ---
 
